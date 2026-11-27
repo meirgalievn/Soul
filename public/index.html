@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Soul — афиша и организация событий в Байконуре.">
+<title>Soul — События, которые сближают</title>
+<link rel="icon" href="logo.jpg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="brand brand-home" href="#" data-view="all" aria-label="Soul, главная">
+<svg class="brand-mark" viewBox="0 0 25 30" aria-hidden="true" focusable="false">
+<path fill="currentColor" d="M21.8 3.3c-1.3 1.1-2.3 1.1-4 .5C12.6 2 7.2 3.2 4.9 7.1c-2.2 3.8-.4 7.1 3.2 9.1 1.8 1 4.1 1.7 6 2.6 2.4 1.2 3.5 2.6 2.8 4.5-.9 2.5-4.3 3.8-7.5 3.1-3.1-.6-4.9-2.5-5-5.5-1.8 1.4-2.2 3.4-.8 5.1 1.2 1.6 3.6 2.6 6.1 2.8 5.2.5 10.2-2.3 11-6.7.7-4.2-2.1-6.7-6.4-8.5l-3.4-1.4C8.3 11 7.4 9.6 8 7.8c.7-2.3 3.9-3.6 6.8-3 2.7.5 4.2 2 4.5 4.4 1.4-1.6 2.1-3.8 2.5-5.9Z"/>
+<path d="M6.2 11.2c.6 2.1 3 3.3 5.8 4.5 3.6 1.5 6.3 2.7 7.1 5" fill="none" stroke="var(--brand-glint,#eee6fa)" stroke-opacity=".52" stroke-width=".65" stroke-linecap="round"/>
+</svg>
+</a>
+<nav aria-label="Основная навигация"><a href="#discover" data-view="all" aria-current="page">Обзор</a><a href="#calendars" data-view="all">Календари</a><a href="#events" data-view="mine">Мои события</a></nav>
+<div class="header-actions"><button class="primary" data-create><span aria-hidden="true">＋</span> Создать <span class="wide">событие</span></button>
+<button type="button" class="avatar" id="open-profile" aria-label="Настройки профиля" title="Настройки профиля" aria-haspopup="dialog">
+<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.2 19c.7-3 3.3-4.8 6.8-4.8s6.1 1.8 6.8 4.8"/></svg>
+<span id="avatar-initials" aria-hidden="true" hidden></span>
+</button></div>
+</div></header>
+<main class="wrap">
+<section class="discover-intro" id="discover">
+<p class="eyebrow">БАЙКОНУР · КАЗАХСТАН</p>
+<h1>Открывайте события</h1>
+<p>Встречи, музыка и искусство рядом с вами.</p>
+</section>
+<section class="picks" id="picks" aria-labelledby="pick-title"><div class="section-top"><h2 id="pick-title">В фокусе</h2><a class="chip" href="#events">Вся афиша</a></div><div class="grid" id="featured"></div></section>
+<section id="events" aria-labelledby="section-title">
+<div class="section-top"><h2 id="section-title">Ближайшие события</h2><label class="search"><span aria-hidden="true">⌕</span><input type="search" id="search" aria-label="Поиск событий" placeholder="Найти событие"></label></div>
+<div class="filters" id="filters" aria-label="Категории"></div>
+<div class="grid" id="grid"></div>
+<p id="empty" hidden></p>
+</section>
+<section id="calendars" class="calendars"><h2>Календари Байконура</h2><p>Подпишитесь на тему, чтобы видеть её ближайшие события в разделе «Мои события».</p><div class="calendar-list" id="calendar-list"></div></section>
+</main>
+<footer class="wrap"><a class="brand" href="#">Soul<span>.</span></a><span>События, которые сближают</span></footer>
+<dialog id="details"><div id="detail-body"></div><button class="close" type="button" aria-label="Закрыть">×</button></dialog>
+<dialog id="create" aria-labelledby="form-title">
+<button class="close" type="button" aria-label="Закрыть">×</button>
+<h2 id="form-title">Новое событие</h2>
+<form id="event-form">
+<label>Название<input name="title" required maxlength="90"></label>
+<div class="form-row"><label>Дата<input type="date" name="date" required></label><label>Время (Байконур)<input type="time" name="time" required></label></div>
+<label>Место<input name="venue" required maxlength="100"></label>
+<label>Категория<select name="category"><option>Музыка</option><option>Искусство</option><option>Сообщество</option><option>Другое</option></select></label>
+<label>Описание<textarea name="description" rows="3" maxlength="1000" required></textarea></label>
+<label class="publish-option"><input type="checkbox" name="publish">Показать событие всем пользователям Soul в афише</label>
+<button class="primary" type="submit">Сохранить событие</button>
+</form>
+</dialog>
+<dialog id="account" aria-labelledby="account-title">
+<button class="close" type="button" aria-label="Закрыть">×</button>
+<h2 id="account-title">Личный кабинет</h2>
+<div class="hosted-count"><strong id="hosted">0</strong><span>Организовано мероприятий</span></div>
+<form id="profile-form">
+<label>Имя<input name="name" required maxlength="80" autocomplete="name"></label>
+<label>Курс или статус<input name="role" maxlength="100" placeholder="Например, студент первого курса"></label>
+<label>О себе<textarea name="bio" rows="3" maxlength="700"></textarea></label>
+<label>Ссылки на соцсети<textarea name="links" rows="3" maxlength="1750" placeholder="https://t.me/имя&#10;https://instagram.com/имя" aria-describedby="link-help"></textarea></label>
+<small id="link-help">До пяти ссылок, по одной на строку.</small>
+<div id="profile-links" class="profile-links"></div>
+<p id="profile-status" role="status"></p>
+<button class="primary" type="submit">Сохранить профиль</button>
+</form>
+<div class="account-actions">
+<button class="chip" id="import-events" type="button" hidden>Перенести данные из браузера</button>
+<form action="/leave" method="post" target="_top"><button class="account-signout" type="submit">Выйти</button></form>
+</div>
+</dialog>
+<div role="status" id="toast"></div>
+</body>
+</html>

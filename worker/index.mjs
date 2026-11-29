@@ -34,19 +34,25 @@ function insertEvent(db, user, values) {
 }
 
 async function state(db, user) {
-  const [profile, events, saved, listings] = await db.batch([
+  const [profile, events, saved, listings, registrations] = await db.batch([
     db.prepare('SELECT name, role, bio, links FROM profiles WHERE user_id = ?').bind(user),
-    db.prepare('SELECT id, title, date, time, venue, category, description FROM events WHERE user_id = ?').bind(user),
+    db.prepare(`SELECT e.id, e.title, e.date, e.time, e.venue, e.category, e.description, l.public_id AS registrationId
+      FROM events e LEFT JOIN listings l ON l.user_id = e.user_id AND l.event_id = e.id
+      WHERE e.user_id = ?`).bind(user),
     db.prepare('SELECT event_id FROM saved_events WHERE user_id = ?').bind(user),
-    db.prepare(`SELECT l.public_id AS id, e.title, e.date, e.time, e.venue, e.category, e.description
+    db.prepare(`SELECT l.public_id AS id, e.title, e.date, e.time, e.venue, e.category, e.description, p.name AS organizer
       FROM listings l JOIN events e ON e.id = l.event_id AND e.user_id = l.user_id
+      LEFT JOIN profiles p ON p.user_id = l.user_id
       WHERE l.user_id <> ?`).bind(user),
+    db.prepare(`SELECT listing_id AS id, COUNT(*) AS total, MAX(user_id = ?) AS joined
+      FROM event_registrations GROUP BY listing_id`).bind(user),
   ]);
   const record = profile.results[0];
   return json({
     profile: record ? {...record, links: JSON.parse(record.links)} : null,
     events: events.results,
     listings: listings.results,
+    registrations: registrations.results,
     saved: saved.results.map(row => row.event_id),
     hosted: events.results.length,
   });
@@ -81,6 +87,22 @@ async function api(request, path, db, user) {
         .bind('pub.' + crypto.randomUUID(), user, input.id));
     }
     await db.batch(inserts);
+  } else if (path === '/api/registration') {
+    if (!identifier(input.id) || typeof input.join !== 'boolean') {
+      return json({error: 'Проверьте данные регистрации.'}, 400);
+    }
+    if (!demoIds.includes(input.id)) {
+      const listing = await db.prepare(`SELECT e.date, e.time FROM listings l
+        JOIN events e ON e.user_id = l.user_id AND e.id = l.event_id WHERE l.public_id = ?`).bind(input.id).first();
+      if (!listing) return json({error: 'Мероприятие не найдено.'}, 404);
+      if (input.join && Date.parse(listing.date + 'T' + listing.time + ':00+05:00') <= Date.now()) {
+        return json({error: 'Регистрация закрыта.'}, 409);
+      }
+    }
+    const sql = input.join
+      ? 'INSERT INTO event_registrations VALUES (?, ?) ON CONFLICT DO NOTHING'
+      : 'DELETE FROM event_registrations WHERE listing_id = ? AND user_id = ?';
+    await db.prepare(sql).bind(input.id, user).run();
   } else if (path === '/api/calendar') {
     if (!categories.includes(input.category) || typeof input.follow !== 'boolean') return json({error: 'Проверьте календарь.'}, 400);
     const id = 'calendar:' + input.category;
@@ -179,6 +201,10 @@ export default {
         console.error('Soul database request failed', error.message);
         return json({error: 'Не удалось загрузить или сохранить данные. Попробуйте снова.'}, 503);
       }
+    }
+    if (['/profile', '/settings', '/event'].includes(path) && ['GET', 'HEAD'].includes(request.method)) {
+      const html = new TextDecoder().decode(bytes(assets['/'])).replace('<body>', '<body data-page="' + path.slice(1) + '">');
+      return new Response(request.method === 'HEAD' ? null : html, {headers: {...privateHeaders, 'Content-Type': assets['/'].type}});
     }
     return staticAsset(path, request.method);
   },

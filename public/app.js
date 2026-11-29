@@ -7,7 +7,6 @@ const demos = [
 
 const byId = id => document.getElementById(id);
 const grid = byId('grid');
-const details = byId('details');
 const create = byId('create');
 const search = byId('search');
 const formatter = new Intl.DateTimeFormat('ru-KZ', {weekday:'short', day:'numeric', month:'long', timeZone:'UTC'});
@@ -57,6 +56,7 @@ function useState(state) {
   created = state.events;
   saved = state.saved;
   byId('hosted').textContent = state.hosted;
+  byId('menu-name').textContent = state.profile?.name || 'Мой аккаунт';
   const initials = (state.profile?.name || '').split(/\s+/).filter(Boolean)
     .slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('ru');
   const avatar = byId('avatar-initials');
@@ -92,17 +92,80 @@ async function toggleSave(event) {
   }
 }
 
-function openEvent(event) {
+function eventLink(event, className, label) {
+  const link = element('a', className, label);
+  link.href = '/event?id=' + encodeURIComponent(event.id);
+  return link;
+}
+
+async function displayEvent() {
   const body = byId('detail-body');
-  const title = element('h2', '', event.title);
-  title.id = 'detail-title';
-  details.setAttribute('aria-labelledby', title.id);
-  const date = element('p', '', dateLabel(event));
-  const place = element('p', '', event.venue);
-  const description = element('p', '', event.description);
-  const label = element('p', '', event.poster ? 'Демонстрационное событие' : '');
+  if (!await prepareAccount()) {
+    body.textContent = 'Не удалось загрузить мероприятие. Обновите страницу.';
+    return;
+  }
+  const id = new URLSearchParams(location.search).get('id');
+  const event = getEvents().find(item => item.id === id);
+  const title = byId('detail-title');
+  if (!event) {
+    title.textContent = 'Мероприятие не найдено';
+    body.textContent = 'Возможно, ссылка устарела или мероприятие доступно только организатору.';
+    return;
+  }
+
+  title.textContent = event.title;
+  document.title = event.title + ' · Soul';
+  const organizer = event.poster ? 'Soul' : created.includes(event) ? accountState.profile?.name : event.organizer;
+  const sidebar = byId('event-sidebar');
+  const host = element('section', 'event-side-block');
+  host.append(element('h2', '', 'Организатор'), element('p', '', organizer || 'Имя не указано'));
+  const people = element('section', 'event-side-block');
+  const count = element('p', 'signup-count');
+  count.setAttribute('aria-live', 'polite');
+  people.append(element('h2', '', 'Записались'), count);
+  sidebar.replaceChildren(eventCover(event), host, people);
+  sidebar.hidden = false;
+
+  const registrationId = event.registrationId || (event.poster || !created.includes(event) ? event.id : null);
+  const registration = element('section', 'event-registration');
+  const join = element('button', 'primary');
+  join.type = 'button';
+  const status = element('p', 'registration-status');
+  status.setAttribute('role', 'status');
+  registration.append(element('h2', '', 'Регистрация'), join, status);
+  const canJoin = Boolean(event.poster) || Date.parse(event.date + 'T' + event.time + ':00+05:00') > Date.now();
+  function updateRegistration() {
+    const record = accountState.registrations?.find(row => row.id === registrationId);
+    const joined = Boolean(record?.joined);
+    count.textContent = String(record?.total || 0);
+    join.textContent = joined ? 'Отменить регистрацию' : canJoin ? 'Записаться' : 'Регистрация закрыта';
+    join.disabled = !canJoin && !joined;
+    return joined;
+  }
+  updateRegistration();
+  join.onclick = async () => {
+    const joining = !updateRegistration();
+    join.disabled = true;
+    try {
+      await write('registration', {id: registrationId, join: joining});
+      status.textContent = joining ? 'Вы записались.' : 'Регистрация отменена.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      updateRegistration();
+    }
+  };
+  const date = element('time', '', dateLabel(event));
+  date.dateTime = event.date + 'T' + event.time + '+05:00';
+  const meta = element('div', 'event-meta');
+  meta.append(date, element('span', '', event.venue));
+  const about = element('section', 'event-description');
+  about.append(element('h2', '', 'О мероприятии'), element('p', '', event.description));
   const save = element('button', 'primary');
-  const update = () => { save.textContent = saved.includes(event.id) ? 'Убрать из моих событий' : 'Сохранить в мои события'; };
+  save.type = 'button';
+  const update = () => {
+    save.textContent = saved.includes(event.id) ? 'Убрать из моих событий' : 'Сохранить в мои события';
+  };
   update();
   save.onclick = async () => {
     save.disabled = true;
@@ -110,21 +173,30 @@ function openEvent(event) {
     update();
     save.disabled = false;
   };
-  body.replaceChildren(title, date, place, description, label, save);
-  details.showModal();
+  body.replaceChildren(meta);
+  if (event.poster) body.append(element('p', 'event-demo', 'Демонстрационное событие'));
+  if (registrationId) body.append(registration);
+  body.append(about, save);
+}
+
+function getEvents() {
+  return [...demos, ...created, ...(accountState?.listings || [])];
+}
+
+function eventCover(event) {
+  const cover = element('div', 'cover ' + (event.theme || ''));
+  cover.append(element('strong', '', event.poster || 'Soul'), element('small', '', event.category));
+  return cover;
 }
 
 function card(event) {
   const article = element('article', 'card');
-  const cover = element('div', 'cover ' + (event.theme || ''));
-  cover.append(element('strong', '', event.poster || 'Soul'), element('small', '', event.category));
+  const cover = eventCover(event);
   const main = element('div', 'card-main');
   const time = element('time', '', dateLabel(event));
   time.dateTime = event.date + 'T' + event.time + '+05:00';
   const title = element('h3');
-  const open = element('button', '', event.title);
-  open.onclick = () => openEvent(event);
-  title.append(open);
+  title.append(eventLink(event, '', event.title));
   main.append(time, title, element('p', '', event.venue));
   const bookmark = element('button', 'bookmark', saved.includes(event.id) ? '★' : '☆');
   bookmark.setAttribute('aria-label', 'Сохранить событие «' + event.title + '»');
@@ -143,7 +215,7 @@ function card(event) {
 function render() {
   const query = search.value.trim().toLocaleLowerCase('ru');
   const today = day();
-  const all = [...demos, ...created, ...(accountState?.listings || [])];
+  const all = getEvents();
   const upcoming = all.filter(event => event.date >= today)
     .sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
   byId('discover').hidden = view === 'mine';
@@ -213,7 +285,7 @@ for (const label of categories) {
 
 for (const link of document.querySelectorAll('[data-view]')) link.onclick = () => changeView(link.dataset.view);
 document.querySelector('[data-create]').onclick = () => create.showModal();
-for (const dialog of [create, details]) dialog.querySelector('.close').onclick = () => dialog.close();
+create.querySelector('.close').onclick = () => create.close();
 search.addEventListener('input', render);
 
 byId('event-form').addEventListener('submit', async event => {
@@ -232,6 +304,7 @@ byId('event-form').addEventListener('submit', async event => {
     await write('events', {id, ...values, publish: values.publish === 'on'});
     form.reset();
     create.close();
+    if (document.body.dataset.page) { location.assign('/?view=mine#events'); return; }
     changeView('mine');
     byId('events').scrollIntoView();
     notify('Событие создано');
@@ -242,7 +315,7 @@ byId('event-form').addEventListener('submit', async event => {
   }
 });
 
-const accountDialog = byId('account');
+
 const profileForm = byId('profile-form');
 const profileStatus = byId('profile-status');
 const importButton = byId('import-events');
@@ -261,18 +334,74 @@ function showProfile(profile = {}) {
   }));
 }
 
-accountDialog.querySelector('.close').onclick = () => accountDialog.close();
-byId('open-profile').onclick = async () => {
+
+const avatarButton = byId('open-profile');
+const panel = byId('avatar-panel');
+
+
+function closePanel() {
+  panel.hidden = true;
+  avatarButton.setAttribute('aria-expanded', 'false');
+}
+avatarButton.onclick = () => {
+  panel.hidden = !panel.hidden;
+  avatarButton.setAttribute('aria-expanded', String(!panel.hidden));
+  if (!panel.hidden) byId('view-account').focus();
+};
+document.addEventListener('click', event => {
+  if (!event.target.closest('.avatar-wrap')) closePanel();
+});
+document.addEventListener('focusin', event => {
+  if (!event.target.closest('.avatar-wrap')) closePanel();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !panel.hidden) {
+    closePanel();
+    avatarButton.focus();
+  }
+});
+async function prepareAccount() {
   await loadAccount;
   if (!accountState) {
     try { useState(await api('account')); }
-    catch (error) { notify(error.message); return; }
+    catch (error) { notify(error.message); return false; }
   }
+  return true;
+}
+async function displayProfile() {
+  if (!await prepareAccount()) return;
+  const profile = accountState.profile || {};
+  byId('profile-heading').textContent = profile.name || 'Мой профиль';
+  const info = byId('profile-info');
+  info.replaceChildren();
+  for (const value of [profile.role, profile.bio]) {
+    if (value) info.append(element('p', '', value));
+  }
+  const links = element('div', 'profile-links');
+  for (const link of profile.links || []) {
+    const anchor = element('a', '', new URL(link).hostname);
+    anchor.href = link;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    links.append(anchor);
+  }
+  info.append(links);
+  const start = event => Date.parse(event.date + 'T' + event.time + ':00+05:00');
+  const upcoming = created.filter(event => start(event) >= Date.now()).sort((a,b) => start(a)-start(b));
+  const list = byId('upcoming-hosted');
+  list.replaceChildren(...upcoming.map(event => {
+    const link = eventLink(event, 'profile-event');
+    link.append(element('strong', '', event.title), element('small', '', dateLabel(event)));
+    return link;
+  }));
+  if (!upcoming.length) list.append(element('p', '', 'У вас пока нет предстоящих мероприятий.'));
+}
+async function displaySettings() {
+  if (!await prepareAccount()) return;
   showProfile(accountState.profile || {});
   profileStatus.textContent = '';
   importButton.hidden = !legacy.events.length && !legacy.saved.length;
-  accountDialog.showModal();
-};
+}
 
 profileForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -314,3 +443,18 @@ importButton.onclick = async () => {
 };
 
 render();
+
+if (document.body.dataset.page) {
+  document.querySelector('nav [aria-current]')?.removeAttribute('aria-current');
+  if (document.body.dataset.page === 'profile') {
+    document.title = 'Мой профиль · Soul';
+    displayProfile();
+  } else if (document.body.dataset.page === 'event') {
+    displayEvent();
+  } else {
+    document.title = 'Настройки профиля · Soul';
+    displaySettings();
+  }
+} else if (new URLSearchParams(location.search).get('view') === 'mine') {
+  changeView('mine');
+}
